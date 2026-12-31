@@ -2,6 +2,12 @@
 
 class dl_file_al extends Download
 {
+    public static function domains()
+    {
+        return array(
+            '1f.al',
+        );
+    }
 
     public function CheckAcc($cookie)
     {
@@ -67,5 +73,5 @@ class dl_file_al extends Download
  * New Vinaget by LTT
  * Version: 3.3 LTS
  * File.al Download Plugin
- * Date: 01.09.2018
+ * Date: 31.12.2026
  */

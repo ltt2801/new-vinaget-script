@@ -1,3 +1,11 @@
+v49:
+- Add new skin "Neo"
+- Add Update page in AdminCP
+- Update extmatrix.com, novafile.com, upstore.net, youtube.com (HD with ffmpeg)
+- Support more domains of hosts
+- Remove died hosts
+- Update class.php, support PHP 8
+- Upgrade assets (jQuery, selectize.js)
 v48:
 - Add upstore.net, daofile.com
 - Update 1fichier.com, turbobit.net

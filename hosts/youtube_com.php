@@ -1,140 +1,134 @@
 <?php
 
+/*
+ * https://www.youtube.com/watch?v=ID         best mp4, merged with sound by ffmpeg (see config.php)
+ *                                             without ffmpeg: 360p with sound if there is one, else the best mp4 without sound
+ * https://www.youtube.com/watch?v=ID|audio   sound only (m4a)
+ */
 class dl_youtube_com extends Download
 {
+    public static function domains()
+    {
+        return array(
+            'youtu.be',
+        );
+    }
 
     public function FreeLeech($url)
     {
-        $url = preg_replace('/https?:\/\/(www.)?/i', 'http://www.', $url);
-        $parse = parse_url($url);
-        $video_id = explode("v=", $parse['query']);
-        $video_id = $video_id[1];
-        if (stristr($video_id, "&")) {
-            $video_id = explode("&", $video_id);
-            $video_id = $video_id[0];
-        }
+        list($url, $type) = $this->linkpassword($url);
 
-        $data = $this->lib->curl('http://www.youtube.com/get_video_info?video_id=' . $video_id . '&asv=3&el=detailpage&hl=en_US&s' . 't' . 's' . '=0', "", "", 0);
-
-        $response = array_map('urldecode', $this->FormToArr(substr($data, strpos($data, "\r\n\r\n") + 4)));
-
-        if (!empty($response['reason'])) {
-            $this->error('[' . htmlentities($response['errorcode']) . '] ' . htmlentities($response['reason']), true, false);
-        }
-
-        if (isset($_REQUEST['step']) || preg_match('@Location: https?://(www\.)?youtube\.com/das_captcha@i', $data)) {
-            $this->error("ytb_captcha", true, false);
-        }
-
-        if (empty($response['url_encoded_fmt_stream_map'])) {
+        if (!preg_match('@[?&]v=([\w-]{11})(?![\w-])@', $url, $match) && !preg_match('@^https?://[^/]+/(?:shorts/|embed/|live/|v/)?([\w-]{11})(?![\w-])@', $url, $match)) {
             $this->error("ytb_Error", true, false);
         }
 
-        $fmt_url_maps = explode(',', $response['url_encoded_fmt_stream_map']);
+        $id = $match[1];
+        $audio = strtolower($type) == 'audio';
+        $format = false;
+        $note = '';
+        $direct = !empty($this->lib->acc[$this->site]['direct']);
+        $merge = !$audio && !$direct && $this->lib->has_ffmpeg();
 
-        $this->fmts = array(38, 37, 46, 22, 45, 44, 35, 43, 34, 18, 6, 5, 36, 17);
-        $yt_fmt = empty($_REQUEST['yt_fmt']) ? '' : $_REQUEST['yt_fmt'];
-        $this->fmturlmaps = $this->GetVideosArr($fmt_url_maps);
+        if (!$audio && !$merge) {
+            if (!$direct) {
+                $this->lib->reserved['notice'] = $this->lib->lang['ytb_noffmpeg'];
+            }
+            $data = $this->player($id, 3, array(
+                'clientName' => 'ANDROID',
+                'clientVersion' => '21.26.364',
+                'androidSdkVersion' => 30,
+                'osName' => 'Android',
+                'osVersion' => '11',
+            ), 'com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip');
+            $format = $this->best($data, 'formats', 'video/mp4');
+            $note = $format ? "[{$format['qualityLabel']}]" : '';
+        }
 
-        if (isset($_REQUEST['ytube_mp4']) && $_REQUEST['ytube_mp4'] == 'on' && !empty($yt_fmt)) {
-            //look for and download the highest quality we can find?
-            if ($yt_fmt == 'highest') {
-                foreach ($this->fmts as $fmt) {
-                    if (array_key_exists($fmt, $this->fmturlmaps)) {
-                        $furl = $this->fmturlmaps[$fmt];
-                        break;
-                    }
+        if (!$format) {
+            $data = $this->player($id, 92, array(
+                'clientName' => 'IOS_PRODUCER',
+                'clientVersion' => '0.147.945',
+                'deviceMake' => 'Apple',
+                'deviceModel' => 'iPhone16,2',
+                'osName' => 'iPhone',
+                'osVersion' => '18.3.2.22D82',
+            ), 'com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)');
+            $format = $this->best($data, 'adaptiveFormats', $audio ? 'audio/mp4' : 'video/mp4');
+            if ($format && !$audio) {
+                $sound = $merge ? $this->best($data, 'adaptiveFormats', 'audio/mp4') : false;
+                if ($sound) {
+                    $this->lib->reserved['audio'] = array(
+                        'url' => urlencode($sound['url']),
+                        'size' => (int) $sound['contentLength'],
+                    );
+                }
+                if ($direct) {
+                    $this->lib->reserved['notice'] = $this->lib->lang['ytb_direct'];
+                }
+                $note = "[{$format['qualityLabel']}" . ($sound ? "]" : " no sound]");
+            }
+        }
+
+        if (!$format) {
+            $this->error("ytb_Error", true, false);
+            return false;
+        }
+
+        $title = str_replace(str_split('\\/:*?"<>|'), '_', trim($data['videoDetails']['title']));
+        $this->lib->reserved['filename'] = trim("{$title} {$note}") . ($audio ? '.m4a' : '.mp4');
+
+        return $format['url'];
+    }
+
+    private function player($id, $client_id, $client, $agent)
+    {
+        $client['hl'] = 'en';
+        $post = json_encode(array(
+            'context' => array('client' => $client),
+            'videoId' => $id,
+        ));
+
+        $old_agent = $this->lib->UserAgent;
+        $this->lib->UserAgent = $agent;
+        $data = $this->lib->curl("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", "", $post, 0, 1, 0, 0, array(
+            "X-YouTube-Client-Name: {$client_id}",
+            "X-YouTube-Client-Version: {$client['clientVersion']}",
+        ));
+        $this->lib->UserAgent = $old_agent;
+
+        $json = json_decode($data, true);
+
+        // private, removed, login or captcha required...
+        if (isset($json['playabilityStatus']['status']) && $json['playabilityStatus']['status'] != 'OK') {
+            $reason = isset($json['playabilityStatus']['reason']) ? $json['playabilityStatus']['reason'] : $json['playabilityStatus']['status'];
+            $this->error(htmlspecialchars($reason), true, false);
+        }
+
+        return $json;
+    }
+
+    private function best($data, $list, $mime)
+    {
+        $best = false;
+        if (isset($data['streamingData'][$list])) {
+            foreach ($data['streamingData'][$list] as $format) {
+                if (empty($format['url']) || strpos($format['mimeType'], $mime) !== 0) {
+                    continue;
                 }
 
-            } elseif (!$furl = $this->fmturlmaps[$yt_fmt]) {
-                $this->error('Specified video format not found', true, false);
-            } else {
-                $fmt = $yt_fmt;
-            }
-
-        } else { //just get the one Youtube plays by default (in some cases it could also be the highest quality format)
-            $fmt = key($this->fmturlmaps);
-            $furl = $this->fmturlmaps[$fmt];
-        }
-
-        $ext = '.flv';
-        $fmtexts = array('.mp4' => array(18, 22, 37, 38), '.webm' => array(43, 44, 45, 46), '.3gp' => array(36, 17));
-        foreach ($fmtexts as $k => $v) {
-            if (!is_array($v)) {
-                $v = array($v);
-            }
-
-            if (in_array($fmt, $v)) {
-                $ext = $k;
-                break;
+                if (!$best || $this->score($format) > $this->score($best)) {
+                    $best = $format;
+                }
             }
         }
 
-        if (empty($response['title'])) {
-            $this->error('No video title found! Download halted.', true, false);
-        }
-
-        //$this->lib->reserved['filename'] = str_replace(str_split('\\:*?"<>|=;'."\t\r\n\f"), '_', html_entity_decode(trim($response['title']), ENT_QUOTES));
-        //if (!empty($_REQUEST['cleanname'])) $this->lib->reserved['filename'] = preg_replace('@[^ A-Za-z_\-\d\.,\(\)\[\]\{\}&\!\'\@\%\#]@u', '_', $this->lib->reserved['filename']);
-        //$this->lib->reserved['filename'] .= " [YT-f$fmt][{$video_id}]$ext";
-        $this->lib->reserved['filename'] = urldecode(urldecode(str_replace(str_split('\\/:*?"<>|'), '_', html_entity_decode(trim($response['title']), ENT_QUOTES)))) . "$ext";
-        return trim($furl);
-        return false;
+        return $best;
     }
 
-    private function FormToArr($content, $v1 = '&', $v2 = '=')
+    private function score($format)
     {
-        $rply = array();
-        if (strpos($content, $v1) === false || strpos($content, $v2) === false) {
-            return $rply;
-        }
-
-        foreach (array_filter(array_map('trim', explode($v1, $content))) as $v) {
-            $v = array_map('trim', explode($v2, $v, 2));
-            if ($v[0] != '') {
-                $rply[$v[0]] = $v[1];
-            }
-
-        }
-        return $rply;
+        return (isset($format['height']) ? $format['height'] : 0) * 1000000000 + $format['bitrate'];
     }
-
-    private function GetVideosArr($fmtmaps)
-    {
-        $fmturls = array();
-        foreach ($fmtmaps as $fmtlist) {
-            $fmtlist = array_map('urldecode', $this->FormToArr($fmtlist));
-            if (!in_array($fmtlist['itag'], $this->fmts)) {
-                continue;
-            }
-
-            $fmtlist['url'] = parse_url($fmtlist['url']);
-            $fmtlist['url']['query'] = array_map('urldecode', $this->FormToArr($fmtlist['url']['query']));
-            if (empty($fmtlist['url']['query']['signature'])) {
-                $fmtlist['url']['query']['signature'] = (!empty($fmtlist['s']) ? $this->sigDecode($fmtlist['s']) : $fmtlist['sig']);
-            }
-
-            foreach (array_diff(array_keys($fmtlist), array('signature', 'sig', 's', 'url')) as $k) {
-                $fmtlist['url']['query'][$k] = $fmtlist[$k];
-            }
-
-            ksort($fmtlist['url']['query']);
-            $fmtlist['url']['query'] = http_build_query($fmtlist['url']['query']);
-            $fmturls[$fmtlist['itag']] = $this->rebuild_url($fmtlist['url']);
-        }
-        return $fmturls;
-    }
-
-    private function sigDecode($sig)
-    {
-        $this->error('Encoded signature found D:', true, false);
-    }
-
-    private function rebuild_url($url)
-    {
-        return $url['scheme'] . '://' . (!empty($url['user']) && !empty($url['pass']) ? rawurlencode($url['user']) . ':' . rawurlencode($url['pass']) . '@' : '') . $url['host'] . (!empty($url['port']) && $url['port'] != 80 && $url['port'] != 443 ? ':' . $url['port'] : '') . (empty($url['path']) ? '/' : $url['path']) . (!empty($url['query']) ? '?' . $url['query'] : '') . (!empty($url['fragment']) ? '#' . $url['fragment'] : '');
-    }
-
 }
 
 /*
@@ -142,5 +136,5 @@ class dl_youtube_com extends Download
  * New Vinaget by LTT
  * Version: 3.3 LTS
  * Youtube.com Download Plugin
- * Date: 01.09.2018
+ * Date: 31.12.2026
  */

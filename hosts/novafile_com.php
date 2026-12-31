@@ -2,12 +2,18 @@
 
 class dl_novafile_com extends Download
 {
+    public static function domains()
+    {
+        return array(
+            'novafile.org',
+        );
+    }
 
     public function CheckAcc($cookie)
     {
-        $data = $this->lib->curl("https://novafile.com/?op=my_account", "lang=english;{$cookie}", "");
+        $data = $this->lib->curl("https://novafile.org/?op=my_account", "lang=english;{$cookie}", "");
         if (stristr($data, 'Premium account expires:')) {
-            $checkbw = $this->lib->curl("https://novafile.com/?op=my_account", "lang=english;{$cookie}", "");
+            $checkbw = $this->lib->curl("https://novafile.org/?op=my_account", "lang=english;{$cookie}", "");
             return array(true, "Until " . $this->lib->cut_str($data, 'Premium Account expires:', '<a href="') . "<br/> Traffic Available: " . $this->lib->cut_str($this->lib->cut_str($checkbw, '<td>Traffic Available:</td>', '</tr>'), '<td>', '</td>'));
         } elseif (stristr($data, 'FREE - member')) {
             return array(false, "accfree");
@@ -19,7 +25,7 @@ class dl_novafile_com extends Download
 
     public function Login($user, $pass)
     {
-        $data = $this->lib->curl("https://novafile.com/login", "lang=english", "login={$user}&password={$pass}&op=login&rand=&redirect=");
+        $data = $this->lib->curl("https://novafile.org/login", "lang=english", "login={$user}&password={$pass}&op=login&rand=&redirect=");
         $cookie = "lang=english;{$this->lib->GetCookies($data)}";
 
         return array(true, $cookie);
@@ -27,6 +33,8 @@ class dl_novafile_com extends Download
 
     public function Leech($url)
     {
+        // novafile.com now redirects to novafile.org
+        $url = preg_replace('@^https?://(www\.)?novafile\.com@i', 'https://novafile.org', $url);
         $data = $this->lib->curl($url, $this->lib->cookie, "");
         if (stristr($data, '>File Not Found<')) {
             $this->error("dead", true, false, 2);
@@ -53,5 +61,5 @@ class dl_novafile_com extends Download
  * New Vinaget by LTT
  * Version: 3.3 LTS
  * Novafile.com Download Plugin
- * Date: 15.11.2017
+ * Date: 31.12.2026
  */

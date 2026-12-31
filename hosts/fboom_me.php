@@ -2,6 +2,13 @@
 
 class dl_fboom_me extends Download
 {
+    public static function domains()
+    {
+        return array(
+            'fileboom.me',
+        );
+    }
+
     public function CheckAcc($cook)
     {
         $data = $this->lib->curl("https://api.fboom.me/v1/users/me", $cook, "", 0, 1, "https://fboom.me/profile");
@@ -95,5 +102,5 @@ class dl_fboom_me extends Download
  * New Vinaget by LTT
  * Version: 3.3 LTS
  * Fboom.me Download Plugin
- * Date: 17.03.2024
+ * Date: 31.12.2026
  */

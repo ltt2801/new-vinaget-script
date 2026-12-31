@@ -1,0 +1,280 @@
+/* =============================================
+   Neo Skin — Neon theme
+   ============================================= */
+
+[data-theme="neon"] {
+    color-scheme: dark;
+    --p: 86% 0.16 196;
+    --pc: 16% 0.04 196;
+    --s: 72% 0.26 330;
+    --sc: 16% 0.05 330;
+    --a: 88% 0.2 130;
+    --ac: 16% 0.05 130;
+    --n: 28% 0.03 260;
+    --nc: 90% 0.02 200;
+    --b1: 17% 0.03 255;
+    --b2: 14% 0.03 255;
+    --b3: 11% 0.035 255;
+    --bc: 93% 0.02 200;
+    --in: 78% 0.14 220;
+    --inc: 14% 0.04 220;
+    --su: 82% 0.18 155;
+    --suc: 16% 0.05 155;
+    --wa: 86% 0.16 85;
+    --wac: 18% 0.05 85;
+    --er: 72% 0.2 22;
+    --erc: 96% 0.02 22;
+    --rounded-box: 0.9rem;
+    --rounded-btn: 0.55rem;
+    --rounded-badge: 1.9rem;
+    --animation-btn: 0.2s;
+    --animation-input: 0.2s;
+    --btn-focus-scale: 0.98;
+    --border-btn: 1px;
+    --tab-border: 1px;
+    --tab-radius: 0.5rem;
+}
+
+html, body {
+    min-height: 100%;
+}
+
+html[data-theme="neon"] {
+    --p: 86% 0.16 196;
+    --pc: 16% 0.04 196;
+    --s: 72% 0.26 330;
+    --sc: 16% 0.05 330;
+    --a: 88% 0.2 130;
+    --ac: 16% 0.05 130;
+    --n: 28% 0.03 260;
+    --nc: 90% 0.02 200;
+    --b1: 17% 0.03 255;
+    --b2: 14% 0.03 255;
+    --b3: 11% 0.035 255;
+    --bc: 93% 0.02 200;
+}
+
+body.neo-body {
+    background:
+        radial-gradient(ellipse 80% 50% at 10% -10%, oklch(var(--p) / 0.16), transparent 55%),
+        radial-gradient(ellipse 70% 45% at 100% 0%, oklch(var(--s) / 0.12), transparent 50%),
+        radial-gradient(ellipse 60% 40% at 50% 110%, oklch(var(--a) / 0.08), transparent 50%),
+        oklch(var(--b3));
+    color: oklch(var(--bc));
+}
+
+.neo-grid {
+    background-image:
+        linear-gradient(oklch(var(--p) / 0.045) 1px, transparent 1px),
+        linear-gradient(90deg, oklch(var(--p) / 0.045) 1px, transparent 1px);
+    background-size: 28px 28px;
+    background-attachment: fixed;
+}
+
+/* Navbar / cards glow */
+.neo-nav {
+    background: oklch(var(--b1) / 0.86) !important;
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid oklch(var(--p) / 0.35);
+    box-shadow: 0 0 24px oklch(var(--p) / 0.12);
+}
+
+.neo-brand {
+    text-shadow: 0 0 12px oklch(var(--p) / 0.8), 0 0 28px oklch(var(--s) / 0.35);
+}
+
+.card {
+    border: 1px solid oklch(var(--p) / 0.18);
+    box-shadow: 0 0 0 1px oklch(var(--s) / 0.05), 0 0 28px oklch(var(--p) / 0.08);
+}
+
+.btn-primary {
+    box-shadow: 0 0 16px oklch(var(--p) / 0.35);
+}
+
+.btn-primary:hover {
+    box-shadow: 0 0 22px oklch(var(--p) / 0.55);
+}
+
+.input:focus, .textarea:focus, .select:focus {
+    outline: none;
+    border-color: oklch(var(--p) / 0.8);
+    box-shadow: 0 0 0 1px oklch(var(--p) / 0.45), 0 0 16px oklch(var(--p) / 0.2);
+}
+
+/* Scrollbar */
+.plugin-scroll::-webkit-scrollbar,
+.neo-scroll::-webkit-scrollbar { width: 4px; height: 4px; }
+.plugin-scroll::-webkit-scrollbar-track,
+.neo-scroll::-webkit-scrollbar-track { background: transparent; }
+.plugin-scroll::-webkit-scrollbar-thumb,
+.neo-scroll::-webkit-scrollbar-thumb { background: oklch(var(--p) / 0.45); border-radius: 2px; }
+
+/* Overlay */
+#showlistlink {
+    background: rgba(4, 8, 16, 0.86);
+    backdrop-filter: blur(10px);
+}
+
+#showlistlink .card {
+    box-shadow: 0 0 40px oklch(var(--p) / 0.22);
+}
+
+/* Result row fade-in */
+.result-item {
+    animation: fadeSlideIn 0.3s ease forwards;
+}
+@keyframes fadeSlideIn {
+    from { opacity: 0; transform: translateY(-6px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+.result-item a[title="click here to download"],
+.result-item .neo-dl-name {
+    color: oklch(var(--su));
+    font-weight: 700;
+    text-decoration: none;
+    text-shadow: 0 0 10px oklch(var(--su) / 0.45);
+}
+.result-item font[color="#00CC00"] { color: oklch(var(--su)) !important; }
+.result-item font[color="#FF66FF"] { color: oklch(var(--s)) !important; }
+.result-item a[href] { color: oklch(var(--p)); }
+
+/* Disable daisyUI button press jump */
+.btn { animation: none !important; }
+.btn:active { transform: none !important; scale: none !important; }
+
+/* Let the menu use all the space beside the logo (daisyUI splits it 50/50) */
+.neo-nav .navbar-start { width: auto; flex: none; }
+.neo-nav .navbar-end { width: auto; flex: 1 1 auto; }
+
+/* Mobile nav */
+.neo-nav-links {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+.neo-menu-btn { display: none !important; }
+@media (max-width: 1023px) {
+    .neo-menu-btn { display: inline-flex !important; }
+    .neo-nav-links { display: none !important; }
+    .neo-nav-links.is-open {
+        display: flex !important;
+        flex-direction: column;
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        padding: 0.75rem;
+        gap: 0.35rem;
+        background: oklch(var(--b1) / 0.96);
+        border-bottom: 1px solid oklch(var(--p) / 0.3);
+        box-shadow: 0 12px 30px oklch(var(--p) / 0.12);
+    }
+    .neo-nav-links .btn { justify-content: flex-start; width: 100%; }
+}
+
+/* File list */
+.neo-filelist-wrap { overflow-x: auto; }
+.neo-filelist {
+    width: 100%;
+    border-collapse: collapse;
+}
+.neo-filelist th,
+.neo-filelist td {
+    padding: 0.65rem 0.7rem;
+    border-bottom: 1px solid oklch(var(--bc) / 0.08);
+    text-align: left;
+    vertical-align: middle;
+    font-size: 0.8rem;
+}
+.neo-filelist th {
+    color: oklch(var(--p));
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    background: oklch(var(--b2));
+}
+.neo-filelist a {
+    color: oklch(var(--p));
+    text-decoration: none;
+}
+.neo-filelist a:hover { text-shadow: 0 0 8px oklch(var(--p) / 0.6); }
+.neo-filelist .filename {
+    color: oklch(var(--su));
+    font-weight: 600;
+}
+
+/* Legacy class.php markup (rename/delete/security) */
+main center,
+main Center { color: oklch(var(--bc) / 0.8); }
+main table[border="1"] {
+    width: 100% !important;
+    border: 1px solid oklch(var(--wa) / 0.4) !important;
+    background: oklch(var(--b1));
+    border-radius: 0.75rem;
+    color: oklch(var(--bc));
+}
+main input[type="text"][name^="nname"] {
+    background: oklch(var(--b2));
+    border: 1px solid oklch(var(--p) / 0.3);
+    color: oklch(var(--bc));
+    border-radius: 0.4rem;
+    padding: 0.35rem 0.5rem;
+    width: min(100%, 28rem);
+}
+main input[type="submit"] {
+    background: oklch(var(--p));
+    color: oklch(var(--pc));
+    border: 0;
+    border-radius: 0.45rem;
+    padding: 0.35rem 0.8rem;
+    cursor: pointer;
+    font-weight: 600;
+}
+main > div[style*="border:1px solid yellow"] {
+    border: 1px solid oklch(var(--wa) / 0.55) !important;
+    background: oklch(var(--wa) / 0.08);
+    color: oklch(var(--bc));
+    border-radius: 0.75rem;
+    margin-bottom: 1rem;
+}
+main > div[style*="border:1px solid yellow"] a { color: oklch(var(--wa)); }
+
+/* Selectize neon */
+.selectize-control { width: 100%; min-width: 12rem; }
+.selectize-input,
+.selectize-control.single .selectize-input.input-active {
+    background: oklch(var(--b2)) !important;
+    border: 1px solid oklch(var(--bc) / 0.18) !important;
+    color: oklch(var(--bc)) !important;
+    box-shadow: none !important;
+    border-radius: 0.5rem !important;
+    min-height: 2rem;
+}
+.selectize-input.focus {
+    border-color: oklch(var(--p) / 0.8) !important;
+    box-shadow: 0 0 12px oklch(var(--p) / 0.2) !important;
+}
+.selectize-dropdown {
+    background: oklch(var(--b1)) !important;
+    border: 1px solid oklch(var(--p) / 0.3) !important;
+    color: oklch(var(--bc)) !important;
+    box-shadow: 0 0 20px oklch(var(--p) / 0.15);
+}
+.selectize-dropdown .active {
+    background: oklch(var(--p) / 0.18) !important;
+    color: oklch(var(--p)) !important;
+}
+.selectize-dropdown [data-selectable] { color: oklch(var(--bc)); }
+.selectize-input > input { color: oklch(var(--bc)) !important; }
+
+/* Admin tabs on small screens */
+.neo-admin-tabs {
+    overflow-x: auto;
+}
+
+/* Login */
+.neo-login-glow {
+    box-shadow: 0 0 40px oklch(var(--p) / 0.22), 0 0 80px oklch(var(--s) / 0.12);
+}

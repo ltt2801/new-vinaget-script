@@ -3,13 +3,14 @@ echo '<h3><a href="?id=admin&page=config">Config</a> |
 	  <a href="?id=admin&page=host">Host</a> |
 	  <a href="?id=admin&page=account">Account</a> |
 	  <a href="?id=admin&page=cookie">Cookie</a> |
-	  <a href="?id=admin&page=debug">Debug</a></h3>';
+	  <a href="?id=admin&page=debug">Debug</a> |
+	  <a href="?id=admin&page=update">Update</a></h3>';
 
 $page = isset($_GET['page']) ? $_GET['page'] : 'config';
 
 if ($page == "debug") {
     echo "<form method='POST' action='debug.php' target='debug' autocomplete='off'>";
-} else {
+} elseif ($page !== 'update') {
     echo "<form method='POST' action='proccess.php?page={$page}' autocomplete='off'>";
 }
 
@@ -276,8 +277,76 @@ elseif ($page == 'debug') {
 <br />
 <iframe name="debug" width="700" height="400" style="background:white" src="debug.php"></iframe>
 <?php
+}
+// update
+elseif ($page == 'update') {
+    $current_ver   = intval(@file_get_contents('version.txt'));
+    $latest_ver    = $obj->getversion();
+    $has_update    = $latest_ver > $current_ver && $latest_ver > 0;
+    $zip_url       = "https://github.com/ltt2801/new-vinaget-script/archive/v{$latest_ver}.zip";
+    $releases      = "https://github.com/ltt2801/new-vinaget-script/releases";
+    $changelog_txt = $obj->curl('https://raw.githubusercontent.com/ltt2801/new-vinaget-script/master/changelog.txt', '', '', 0);
+    ?>
+<p>
+    <a href="?id=admin&page=update" style="color:#3b82f6;text-decoration:underline">Check for Update</a>
+    &nbsp;&nbsp;
+    <a href="<?php echo $releases; ?>" target="_blank" style="color:#3b82f6;text-decoration:underline">View all releases ↗</a>
+</p>
+
+<table class="filelist" cellpadding="3" cellspacing="1" style="width:auto;min-width:280px">
+    <tr class="flisttblhdr">
+        <td colspan="2" align="center"><b>UPDATE</b></td>
+    </tr>
+    <tr class="flistmouseoff">
+        <td width="80"><b>Current</b></td>
+        <td><?php echo $current_ver > 0 ? 'v' . $current_ver : 'Unknown'; ?></td>
+    </tr>
+    <tr class="flistmouseoff">
+        <td><b>Latest</b></td>
+        <td><?php echo $latest_ver > 0 ? 'v' . $latest_ver : 'N/A'; ?></td>
+    </tr>
+    <tr class="flistmouseoff">
+        <td><b>Status</b></td>
+        <td>
+            <?php if ($latest_ver <= 0): ?>
+            <font color="red"><b>No connection</b></font>
+            <?php elseif ($has_update): ?>
+            <span style="background:#e07b00;color:#fff;padding:1px 6px;border-radius:3px;font-size:11px"><b>New update available</b></span>
+            <?php else: ?>
+            <font color="green"><b>Up to date</b></font>
+            <?php endif; ?>
+        </td>
+    </tr>
+</table>
+<br />
+<?php if ($has_update): ?>
+<small>! Folder <strong>data</strong> will be preserved.</small><br /><br />
+<form method="POST" action="proccess.php?page=update" onsubmit="return confirm('Update system to v<?php echo $latest_ver; ?>? All files except data/ will be overwritten.');">
+    <input type="hidden" name="version" value="<?php echo $latest_ver; ?>">
+    <input type="submit" value="Update system to v<?php echo $latest_ver; ?>">
+</form>
+<br />
+<span>or </span><a href="<?php echo $zip_url; ?>" style="color:#3b82f6;text-decoration:underline">download v<?php echo $latest_ver; ?></a><span> for manual update</span>
+<br /><br />
+<?php endif; ?>
+
+<table class="filelist" cellpadding="5" cellspacing="1" width="100%">
+    <tr class="flisttblhdr">
+        <td align="center"><b>Changelog</b></td>
+    </tr>
+    <tr class="flistmouseoff">
+        <td>
+            <?php if ($changelog_txt): ?>
+            <pre style="font-size:11px;height:300px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;margin:0"><?php echo htmlspecialchars($changelog_txt); ?></pre>
+            <?php else: ?>
+            <i>changelog.txt not found</i>
+            <?php endif; ?>
+        </td>
+    </tr>
+</table>
+<?php
 } else {
     echo "<b>Page not available</b>";
 }
-echo "</form>";
+if ($page !== 'debug' && $page !== 'update') echo "</form>";
 ?>

@@ -2,6 +2,16 @@
 
 class dl_turbobit_net extends Download
 {
+    public static function domains()
+    {
+        return array(
+            'trbt.cc',
+            'turb.cc',
+            'turb.to',
+            'turbo.to',
+            'turbobit.cc',
+        );
+    }
 
     public function CheckAcc($cookie)
     {
@@ -93,5 +103,5 @@ class dl_turbobit_net extends Download
  * New Vinaget by LTT
  * Version: 3.3 LTS
  * Turbobit.net Download Plugin
- * Date: 08.04.2026
+ * Date: 31.12.2026
  */

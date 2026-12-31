@@ -2,6 +2,13 @@
 
 class dl_upstore_net extends Download
 {
+    public static function domains()
+    {
+        return array(
+            'upsto.re',
+        );
+    }
+
     public function CheckAcc($cookie)
     {
         $data = $this->lib->curl("https://upstore.net/", $cookie, "");
@@ -46,6 +53,10 @@ class dl_upstore_net extends Download
 
             $data = $this->lib->curl("https://upstore.net/load/premium/", $this->lib->cookie, $post);
 
+            if (stristr($data, "download server with your file is temporarily unavailable")) {
+                $this->error("dead", true, false, 2);
+            }
+
             if (stristr($data, "you have reached a download limit for today") || stristr($data, "You are not premium user")) {
                 $this->error("LimitAcc", true, false);
             }
@@ -64,5 +75,5 @@ class dl_upstore_net extends Download
  * New Vinaget by LTT
  * Version: 3.3 LTS
  * Upstore.net Download Plugin
- * Date: 27.09.2026
+ * Date: 31.12.2026
  */

@@ -2,6 +2,13 @@
 
 class dl_nitroflare_com extends Download
 {
+    public static function domains()
+    {
+        return array(
+            'nitro.download',
+            'nitroflare.net',
+        );
+    }
 
     public function CheckAcc($cookie)
     {
@@ -57,5 +64,5 @@ class dl_nitroflare_com extends Download
  * New Vinaget by LTT
  * Version: 3.3 LTS
  * Nitroflare.com Download Plugin
- * Date: 21.08.2020
+ * Date: 31.12.2026
  */

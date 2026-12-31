@@ -16,7 +16,10 @@
 var tong = 0;
 var errorlogin = false;
 var auto_refresh = setInterval(function () {
-    $("#server_stats").load('index.php?infosv=' + Math.random());
+    $.get('index.php?infosv=' + Math.random(), function (html) {
+        var inner = $('<div>').html(html).find('#server_stats').html();
+        $('#server_stats').html(inner || html);
+    });
 }, 60000);
 
 function showOrHide() {
@@ -183,7 +186,7 @@ function ajaxget(id, url, type) {
 function reseturl() {
     $("#showresults").html("");
     $("#bbcode").html("");
-    $('#urllist').val("");
+    $('#links').val("");
     $("#dlhere").hide(800);
 
 }

@@ -10,10 +10,10 @@
 		</head>
 		<body>
 			<!--[if lt IE 9]><script src="http://cdnjs.cloudflare.com/ajax/libs/es5-shim/2.0.8/es5-shim.min.js"></script><![endif]-->
-			<script type="text/javascript" language="javascript" src="images/jquery-1.12.4.min.js"></script>
+			<script type="text/javascript" language="javascript" src="images/jquery-3.8.0.min.js?v=3.8.0"></script>
 			<script type="text/javascript" src="images/ZeroClipboard.js"></script>
 			<script type="text/javascript" src="images/sprintf.js"></script>
-			<script type="text/javascript" src="<?php echo $skin;?>/selectize.min.js"></script>
+			<script type="text/javascript" src="<?php echo $skin;?>/selectize.min.js?v=0.12.6"></script>
 			<script type="text/javascript" language="javascript">
 				var loadimg = "loading_black.gif";
 				var loadcolor = "#FFFF99";
@@ -173,7 +173,7 @@
 								<?php if($obj->isAdmin()){
 									$obj->last_version = $obj->getversion();
 									if($obj->last_version > $obj->ltt_version) {
-										echo '<br><font color="#dbac58"><b>'.sprintf($obj->lang['update1']).'</b> - <a href="https://github.com/ltt2801/new-vinaget-script/archive/v'.$obj->last_version.'.zip">'.sprintf($obj->lang['update2'],$obj->last_version).'</a></font> - <a href="https://raw.githubusercontent.com/ltt2801/new-vinaget-script/master/changelog.txt">changelog</a><br>';
+										echo '<br><b>'.sprintf($obj->lang['update1']).'</b> - <a href="./?id=admin&page=update">'.sprintf($obj->lang['update2'],$obj->last_version).'</a><br>';
 									}
 								}
 								?>
@@ -216,7 +216,7 @@
 						<?php showStat();?>
 						<!-- End Server Info -->
 						<hr />
-						<script type="text/javascript" language="javascript" src="ajax.js?v=<?php echo mt_rand(); ?>"></script>
+						<script type="text/javascript" language="javascript" src="<?php echo $skin; ?>/ajax.js?v=<?php echo mt_rand(); ?>"></script>
 					<!-- Copyright please don't remove-->
 						<div class="powered">
 								Based on <a href='https://github.com/giaythuytinh176/vinaget-script'>Vinaget 2.7.0 Final Revision <?php printf($obj->current_version); ?></a> by [FZ]<br/>

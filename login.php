@@ -9,7 +9,7 @@ date_default_timezone_set('Asia/Jakarta');
 $cfg = json_decode(file_get_contents("data/config.dat"), true);
 $data = $cfg['config'];
 $recaptcha_config = $cfg['recaptcha_config'];
-if ($_GET['go'] == 'logout') {
+if (isset($_GET['go']) && $_GET['go'] == 'logout') {
     setcookie("secureid", "owner", time());
 } else {
     if ($data['recaptcha_login']) {
@@ -28,7 +28,7 @@ if ($_GET['go'] == 'logout') {
     $password = explode(", ", $data['password']);
     $password[] = $data['admin'];
     foreach ($password as $login_vng) {
-        if ($_POST['secure'] == $login_vng) {
+        if (isset($_POST['secure']) && $_POST['secure'] == $login_vng) {
             #-----------------------------------------------
             $file = "data/log.txt"; //    Rename *.txt
             $date = date('H:i:s Y-m-d');

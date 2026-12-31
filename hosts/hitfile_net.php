@@ -2,6 +2,15 @@
 
 class dl_hitfile_net extends Download
 {
+    public static function domains()
+    {
+        return array(
+            'hil.to',
+            'hitf.cc',
+            'hitf.to',
+            'htfl.net',
+        );
+    }
 
     public function CheckAcc($cookie)
     {
@@ -57,5 +66,5 @@ class dl_hitfile_net extends Download
  * New Vinaget by LTT
  * Version: 3.3 LTS
  * Hitfile.net Download Plugin
- * Date: 19.11.2025
+ * Date: 31.12.2026
  */

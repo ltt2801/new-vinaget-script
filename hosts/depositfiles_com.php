@@ -2,6 +2,17 @@
 
 class dl_depositfiles_com extends Download
 {
+    public static function domains()
+    {
+        return array(
+            'dfiles.eu',
+            'dfiles.ru',
+            'dfiles.com',
+            'depositfiles.net',
+            'depositfiles.org',
+        );
+    }
+
     public function CheckAcc($cookie)
     {
         $domain = $this->lib->cut_str($this->getredirect("https://depositfiles.com/gold/payment_history.php"), "//", "/");
@@ -70,5 +81,5 @@ class dl_depositfiles_com extends Download
  * New Vinaget by LTT
  * Version: 3.3 LTS
  * Depositfiles.com Download Plugin
- * Date: 21.05.2017
+ * Date: 31.12.2026
  */

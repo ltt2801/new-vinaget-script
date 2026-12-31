@@ -2,6 +2,14 @@
 
 class dl_k2s_cc extends Download
 {
+    public static function domains()
+    {
+        return array(
+            'keep2s.cc',
+            'keep2share.cc',
+            'k2share.cc',
+        );
+    }
 
     public function CheckAcc($cookie)
     {
@@ -68,5 +76,5 @@ class dl_k2s_cc extends Download
  * New Vinaget by LTT
  * Version: 3.3 LTS
  * K2s.cc Download Plugin
- * Date: 11.11.2020
+ * Date: 31.12.2026
  */

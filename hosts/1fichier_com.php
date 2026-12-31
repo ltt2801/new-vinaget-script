@@ -2,6 +2,23 @@
 
 class dl_1fichier_com extends Download
 {
+    public static function domains()
+    {
+        return array(
+            'alterupload.com',
+            'cjoint.net',
+            'desfichiers.com',
+            'desfichiers.net',
+            'dfichiers.com',
+            'dl4free.com',
+            'megadl.fr',
+            'mesfichiers.org',
+            'piecejointe.net',
+            'pjointe.com',
+            'tenvoi.com',
+        );
+    }
+
     public function CheckAcc($cookie)
     {
         $data = $this->lib->curl("https://1fichier.com/console/abo.pl", $cookie, "");
@@ -49,5 +66,5 @@ class dl_1fichier_com extends Download
  * New Vinaget by LTT
  * Version: 3.3 LTS
  * 1fichier.com Download Plugin
- * Date: 12.09.2026
+ * Date: 31.12.2026
  */

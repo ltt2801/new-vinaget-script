@@ -2,6 +2,12 @@
 
 class dl_mega_nz extends Download
 {
+    public static function domains()
+    {
+        return array(
+            'mega.co.nz',
+        );
+    }
 
     public function PreLeech($url)
     {
@@ -24,5 +30,5 @@ class dl_mega_nz extends Download
  * New Vinaget by LTT
  * Version: 3.3 LTS
  * Mega.nz Download Plugin
- * Date: 06.09.2017
+ * Date: 31.12.2026
  */

@@ -2,6 +2,14 @@
 
 class dl_fastshare_cz extends Download
 {
+    public static function domains()
+    {
+        return array(
+            'dinoshare.cz',
+            'netshare.cz',
+            'fastshare.pl',
+        );
+    }
 
     public function CheckAcc($cookie)
     {
@@ -49,5 +57,5 @@ class dl_fastshare_cz extends Download
  * New Vinaget by LTT
  * Version: 3.3 LTS
  * Fastshare.cz Download Plugin
- * Date: 01.09.2018
+ * Date: 31.12.2026
  */

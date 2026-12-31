@@ -4,7 +4,7 @@ function showStat()
     global $obj;
     echo "<div id='server_stats'>";
     echo "<div class='notice'>{$obj->notice("notice")}</div>";
-    echo "<div>{$obj->notice("yourip")} {$_SERVER['REMOTE_ADDR']}. {$obj->notice("yourjob")} {$obj->notice("userjobs")}. {$obj->notice("youused")} {$obj->notice("used")}.</div>";
+    echo "<div>{$obj->notice("yourip")} {$obj->client_ip()}. {$obj->notice("yourjob")} {$obj->notice("userjobs")}. {$obj->notice("youused")} {$obj->notice("used")}.</div>";
     echo "<div>{$obj->notice("sizelimit")} {$obj->notice("maxsize")}. {$obj->notice("totjob")} {$obj->notice("totjobs")}. {$obj->notice("serverload")} {$obj->notice("maxload")}. {$obj->notice("uonline")} {$obj->notice("useronline")}.</div>";
     echo "</div>";
 }

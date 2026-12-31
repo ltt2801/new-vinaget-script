@@ -45,6 +45,11 @@ $config['del_checked_acc'] = true;
 $config['recaptcha_login'] = false;
 $config['show_func_cbox'] = false;
 
+// To merge youtube HD video with sound: "ffmpeg" if it is in PATH, or full path "C:/ffmpeg/bin/ffmpeg.exe"
+// How to install: see README.md
+// It is a command on the server, so it can only be changed here, not in the admin page
+$ffmpeg = "ffmpeg";
+
 $cbox_config = array();
 $cbox_config['cbox_url'] = "";
 $cbox_config['default_cbox_username'] = "";

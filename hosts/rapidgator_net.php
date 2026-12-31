@@ -2,6 +2,14 @@
 
 class dl_rapidgator_net extends Download
 {
+    public static function domains()
+    {
+        return array(
+            'rg.to',
+            'rapidgator.asia',
+        );
+    }
+
     public function CheckAcc($cookie)
     {
         $session_id = $this->lib->cut_str($cookie, "session_id=", ";");
@@ -72,5 +80,5 @@ class dl_rapidgator_net extends Download
  * New Vinaget by LTT
  * Version: 3.3 LTS
  * Rapidgator.net Download Plugin
- * Date: 04.10.2017
+ * Date: 31.12.2026
  */

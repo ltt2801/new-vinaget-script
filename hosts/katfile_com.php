@@ -2,6 +2,14 @@
 
 class dl_katfile_com extends Download
 {
+    public static function domains()
+    {
+        return array(
+            'katfile.cloud',
+            'katfile.online',
+            'katfile.vip',
+        );
+    }
 
     public function CheckAcc($cookie)
     {
@@ -61,5 +69,5 @@ class dl_katfile_com extends Download
  * New Vinaget by LTT
  * Version: 3.3 LTS
  * Katfile.com Download Plugin
- * Date: 31.01.2025
+ * Date: 31.12.2026
  */

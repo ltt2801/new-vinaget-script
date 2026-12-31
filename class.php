@@ -23,10 +23,11 @@ class getinfo extends Tools_get
         $this->fileinfo_ext = "vng";
         $this->banned = explode(' ', '.htaccess .htpasswd .php .php3 .php4 .php5 .phtml .asp .aspx .cgi .pl');
         $this->unit = 512;
-        $this->UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
+        $this->UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36';
         $this->checkingAcc = false;
         $this->cfg = $this->load_json($this->fileconfig);
         include "config.php";
+        $this->ffmpeg = isset($ffmpeg) ? $ffmpeg : "ffmpeg";
         if (count($this->cfg) == 0) {
             $this->config = $config;
             $this->cbox_config = $cbox_config;
@@ -56,6 +57,8 @@ class getinfo extends Tools_get
                     $this->recaptcha_config[$key] = $val;
                 }
             }
+
+            unset($this->config['custom_title']);
 
             if ($this->config['secure'] == false) {
                 $this->Deny = false;
@@ -173,6 +176,15 @@ class getinfo extends Tools_get
     {
         $version = $this->curl("https://raw.githubusercontent.com/ltt2801/new-vinaget-script/master/version.txt", "", "", 0);
         return intval($version);
+    }
+
+    public function client_ip()
+    {
+        $ip = isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '';
+        if ($ip === '::1') {
+            return '127.0.0.1';
+        }
+        return $ip;
     }
 
     public function notice($id = "notice")
@@ -402,6 +414,13 @@ class getinfo extends Tools_get
         }
 
         $this->acc = $this->load_json($this->fileaccount);
+        // forget settings of removed hosts, unless they still have accounts
+        foreach ($this->acc as $site => $acc) {
+            if (!isset($this->list_host[$site]) && empty($acc['accounts'])) {
+                unset($this->acc[$site]);
+            }
+        }
+
         foreach ($this->list_host as $site => $host) {
             if (!$host['alias']) {
                 if (empty($this->acc[$site]['proxy'])) {
@@ -545,6 +564,185 @@ class stream_get extends getinfo
         $megafile->stream_download();
     }
 
+    public function has_ffmpeg()
+    {
+        return $this->run_ffmpeg(array('-version'));
+    }
+
+    private function run_ffmpeg($args)
+    {
+        // proc_open can run a command without shell since PHP 7.4
+        if (PHP_VERSION_ID < 70400 || !function_exists('proc_open')) {
+            return false;
+        }
+
+        $null = DIRECTORY_SEPARATOR == '\\' ? 'NUL' : '/dev/null';
+        $process = @proc_open(array_merge(array($this->ffmpeg), $args), array(
+            array('file', $null, 'r'),
+            array('file', $null, 'w'),
+            array('file', $null, 'w'),
+        ), $pipes);
+
+        return is_resource($process) && proc_close($process) === 0;
+    }
+
+    private function send_file_headers($filesize, $filename, $range)
+    {
+        // Required for some browsers
+        if (ini_get('zlib.output_compression')) {
+            ini_set('zlib.output_compression', 'Off');
+        }
+
+        $start = 0;
+        $end = $filesize - 1;
+        if (preg_match('/^(\d+)-(\d*)$/', $range, $match)) {
+            $start = (int) $match[1];
+            if ($match[2] !== '') {
+                $end = min($end, (int) $match[2]);
+            }
+            if ($start > $end) {
+                header("HTTP/1.1 416 Range Not Satisfiable");
+                header("Content-Range: bytes */{$filesize}");
+                exit;
+            }
+            header("HTTP/1.1 206 Partial Content");
+            header("Content-Range: bytes {$start}-{$end}/{$filesize}");
+        }
+        header("Accept-Ranges: bytes");
+        header("Cache-Control: private, must-revalidate");
+        header("X-Accel-Buffering: no"); // nginx must not buffer the file
+        header("Content-Type: application/force-download");
+        header("Content-Disposition: attachment; filename=\"" . str_replace(" ", "_", $filename) . "\"");
+        header("Content-Length: " . ($end - $start + 1));
+
+        set_time_limit(0);
+        while (ob_get_level()) {
+            ob_end_clean();
+        }
+
+        return array($start, $end);
+    }
+
+    private function open_curl($link, $proxy)
+    {
+        $ch = curl_init($link);
+        curl_setopt($ch, CURLOPT_USERAGENT, $this->UserAgent);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 30);
+        if ($proxy) {
+            $proxy = explode("|", $proxy);
+            curl_setopt($ch, CURLOPT_PROXY, $proxy[0]);
+            if (isset($proxy[1])) {
+                curl_setopt($ch, CURLOPT_PROXYUSERPWD, $proxy[1]);
+            }
+        }
+
+        return $ch;
+    }
+
+    // youtube is very slow when a big file is requested at once, so get it in parts of 9 MB
+    private function fetch_parts($link, $start, $end, $proxy, $write)
+    {
+        $ch = $this->open_curl($link, $proxy);
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, 1);
+        curl_setopt($ch, CURLOPT_FAILONERROR, 1);
+        curl_setopt($ch, CURLOPT_WRITEFUNCTION, function ($ch, $data) use (&$start, $write) {
+            $start += strlen($data);
+            return $write($data) ? strlen($data) : 0;
+        });
+
+        while ($start <= $end) {
+            $from = $start;
+            curl_setopt($ch, CURLOPT_RANGE, $start . '-' . min($start + 9 * 1024 * 1024 - 1, $end));
+            if (!curl_exec($ch) || $start == $from) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function download_parts($link, $filesize, $filename, $range, $proxy)
+    {
+        list($start, $end) = $this->send_file_headers($filesize, $filename, $range);
+        $this->fetch_parts($link, $start, $end, $proxy, function ($data) {
+            echo $data;
+            flush();
+            return !connection_aborted();
+        });
+        exit;
+    }
+
+    // get video and sound, merge them with ffmpeg in the temp folder, then send the result
+    private function download_merged($job, $link, $filename, $range)
+    {
+        set_time_limit(0);
+        ignore_user_abort(true);
+
+        $prefix = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'vng_merge_';
+        foreach ((array) glob($prefix . '*') as $old) {
+            if (@filemtime($old) < time() - $this->ttl * 60) {
+                @unlink($old);
+            }
+        }
+
+        $base = $prefix . md5(__DIR__ . $job['hash'] . $job['path']);
+        $output = $base . '.mp4';
+
+        // download managers open many connections, only the first one merges
+        $lock = fopen($base . '.lock', 'c');
+        flock($lock, LOCK_EX);
+        clearstatcache();
+        if (!file_exists($output)) {
+            $audio_size = $job['audio']['size'];
+            $ok = $this->save_parts($link, $job['size'] - $audio_size, $job['proxy'], $base . '.video')
+                && $this->save_parts(urldecode($job['audio']['url']), $audio_size, $job['proxy'], $base . '.audio')
+                && $this->run_ffmpeg(array('-y', '-i', $base . '.video', '-i', $base . '.audio', '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy', '-movflags', '+faststart', $base . '.tmp.mp4'))
+                && rename($base . '.tmp.mp4', $output);
+            @unlink($base . '.video');
+            @unlink($base . '.audio');
+            @unlink($base . '.tmp.mp4');
+            if (!$ok) {
+                header("HTTP/1.1 500 Internal Server Error");
+                die($this->lang['ytb_merge']);
+            }
+        }
+        flock($lock, LOCK_UN);
+        fclose($lock);
+        ignore_user_abort(false);
+
+        clearstatcache();
+        list($start, $end) = $this->send_file_headers(filesize($output), $filename, $range);
+        $fh = fopen($output, 'rb');
+        fseek($fh, $start);
+        while ($start <= $end && !connection_aborted()) {
+            $data = fread($fh, min(1024 * 1024, $end - $start + 1));
+            if ($data === false || $data === '') {
+                break;
+            }
+            echo $data;
+            flush();
+            $start += strlen($data);
+        }
+        fclose($fh);
+        exit;
+    }
+
+    private function save_parts($link, $size, $proxy, $file)
+    {
+        $fh = fopen($file, 'wb');
+        if (!$fh) {
+            return false;
+        }
+        $ok = $this->fetch_parts($link, 0, $size - 1, $proxy, function ($data) use ($fh) {
+            return fwrite($fh, $data) === strlen($data);
+        });
+        fclose($fh);
+
+        return $ok;
+    }
+
     public function download($hash)
     {
         error_reporting(0);
@@ -588,151 +786,140 @@ class stream_get extends getinfo
         $range = '';
         if (isset($_SERVER['HTTP_RANGE'])) {
             $range = substr($_SERVER['HTTP_RANGE'], 6);
-            list($start, $end) = explode('-', $range);
-            $new_length = $filesize - $start;
         }
-        $port = 80;
-        $scheme = "tcp://";
-        $schema = parse_url(trim($link));
-        $host = $schema['host'];
-        $gach = explode("/", $link);
-        list($path1, $path) = explode($gach[2], $link);
-        if (isset($schema['port'])) {
-            $port = $schema['port'];
-            if ($schema['scheme'] == 'https') {
-                $scheme = "tls://";
-            }
-        } elseif ($schema['scheme'] == 'https') {
-            $scheme = "ssl://";
-            $port = 443;
-        }
-        $hosts = $scheme . $host . ':' . $port;
-        $context = stream_context_create(array(
-            'ssl' => array(
-                'verify_peer' => false,
-                'verify_peer_name' => false
-            )
-        ));
-        if ($job['proxy'] != 0) {
-            if (strpos($job['proxy'], "|")) {
-                list($ip, $user) = explode("|", $job['proxy']);
-                $auth = base64_encode($user);
+        if (preg_match('@^https?://[^/]+\.googlevideo\.com/@i', $link)) {
+            if (!empty($job['audio'])) {
+                $this->download_merged($job, $link, $filename, $range);
             } else {
-                $ip = $job['proxy'];
+                $this->download_parts($link, $filesize, $filename, $range, $job['proxy']);
             }
+        }
+        $this->download_stream($link, $filesize, $filename, $range, $referer, $job['proxy']);
+    }
 
-            $data = "GET {$link} HTTP/1.1\r\n";
-            if (isset($auth)) {
-                $data .= "Proxy-Authorization: Basic $auth\r\n";
-            }
+    // send the file while it is being received, reconnect with Range when the host drops the connection
+    private function download_stream($link, $filesize, $filename, $range, $referer, $proxy)
+    {
+        set_time_limit(0);
 
-            $fp = @stream_socket_client("tcp://{$ip}", $errno, $errstr, 20, STREAM_CLIENT_CONNECT, $context);
+        $pos = 0; // next byte to send
+        $end = null; // last byte to send, null = nothing sent yet
+        $total = 0;
+        $last = '';
+        if (preg_match('/^(\d+)-(\d*)$/', $range, $match)) {
+            $pos = (int) $match[1];
+            $last = $match[2];
         } else {
-            $data = "GET {$path} HTTP/1.1\r\n";
-            $fp = @stream_socket_client($hosts, $errno, $errstr, 20, STREAM_CLIENT_CONNECT, $context);
-        }
-        if (!$fp) {
-            sleep(15);
-            header("HTTP/1.1 404 Not Found");
-            die("HTTP/1.1 404 Not Found");
-        }
-        $data .= "User-Agent: {$this->UserAgent}\r\n";
-        $data .= "Host: {$host}:{$port}\r\n";
-        $data .= "Accept: */*\r\n";
-        $data .= "Referer: {$referer}\r\n";
-        $data .= $this->cookie ? "Cookie: {$this->cookie}\r\n" : '';
-        if (!empty($range)) {
-            $data .= "Range: bytes={$range}\r\n";
+            $range = '';
         }
 
-        $data .= "Connection: Close\r\n\r\n";
-        @stream_set_timeout($fp, 2);
-        fputs($fp, $data);
-        fflush($fp);
-        $header = '';
-        $header .= stream_get_line($fp, $this->unit);
+        $headers = array();
+        $refused = false; // the reply can not be used, do not try again
+        $ch = $this->open_curl($link, $proxy);
+        curl_setopt($ch, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_1_1);
+        curl_setopt($ch, CURLOPT_REFERER, $referer);
+        curl_setopt($ch, CURLOPT_BUFFERSIZE, 128 * 1024);
+        // stop waiting for a silent host, must be less than the 60s timeout of nginx
+        curl_setopt($ch, CURLOPT_LOW_SPEED_LIMIT, 1);
+        curl_setopt($ch, CURLOPT_LOW_SPEED_TIME, 45);
+        if ($this->cookie) {
+            curl_setopt($ch, CURLOPT_COOKIE, $this->cookie);
+        }
+        curl_setopt($ch, CURLOPT_HEADERFUNCTION, function ($ch, $line) use (&$headers) {
+            if (stripos($line, 'HTTP/') === 0) {
+                $headers = array();
+            } elseif (strpos($line, ':')) {
+                list($name, $value) = explode(':', $line, 2);
+                $headers[strtolower(trim($name))] = trim($value);
+            }
+            return strlen($line);
+        });
 
-        do {
-            if (!$header) {
-                $header .= stream_get_line($fp, $this->unit);
-                if (!stristr($header, "HTTP/1")) {
-                    break;
+        $checked = false;
+        curl_setopt($ch, CURLOPT_WRITEFUNCTION, function ($ch, $data) use (&$headers, &$checked, &$refused, &$pos, &$end, &$total, $filesize, $filename, $range) {
+            $length = strlen($data);
+            if (!$checked) {
+                $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                $partial = $code == 206 && isset($headers['content-range'])
+                    && preg_match('/(\d+)-(\d+)\/(\d+)/', $headers['content-range'], $match);
+                if ($end !== null) {
+                    // reconnected, it must be the same file and start at the right byte
+                    if ($partial && $match[1] == $pos && $match[3] == $total) {
+                        $checked = true;
+                    } else {
+                        $refused = $code == 200 || $partial;
+                        return 0;
+                    }
+                } elseif ($partial && $range !== '' && $match[1] == $pos) {
+                    $total = (int) $match[3];
+                    list($pos, $end) = $this->send_file_headers($total, $filename, $match[1] . '-' . $match[2]);
+                    $checked = true;
+                } elseif ($code == 200) {
+                    $total = isset($headers['content-length']) ? (int) $headers['content-length'] : (int) $filesize;
+                    $html = isset($headers['content-type']) && stripos($headers['content-type'], 'text/html') === 0;
+                    // an error page instead of the file
+                    if ($total <= 0 || ($html && $filesize > 0 && $total != $filesize)) {
+                        $refused = true;
+                        return 0;
+                    }
+                    list($pos, $end) = $this->send_file_headers($total, $filename, '');
+                    $checked = true;
+                } else {
+                    $refused = true;
+                    return 0;
                 }
-            } else {
-                $header .= stream_get_line($fp, $this->unit);
             }
-        } while (stristr($header, "\r\n") == false);
 
-        /* debug */
-        if ($this->isAdmin() && isset($_GET['debug'])) {
-            // Uncomment next line for enable to admins this debug code.
-            // echo "<pre>connected to : $hosts ".($job['proxy'] == 0 ? '' : "via {$job['proxy']}")."\r\n$data\r\n\r\nServer replied: \r\n$header</pre>";
-            die();
+            $data = substr($data, 0, $end - $pos + 1);
+            echo $data;
+            flush();
+            $pos += strlen($data);
+            return connection_aborted() ? 0 : $length;
+        });
+
+        $tries = 0;
+        while (true) {
+            if ($end !== null) {
+                curl_setopt($ch, CURLOPT_RANGE, $pos . '-' . $end);
+            } elseif ($range !== '') {
+                curl_setopt($ch, CURLOPT_RANGE, $pos . '-' . $last);
+            }
+            $from = $pos;
+            $checked = false;
+            $headers = array();
+            $ok = curl_exec($ch);
+
+            if ($end !== null && $pos > $end) {
+                exit;
+            }
+            // $ok while bytes are missing: the host sent a complete but shorter file
+            if ($refused || connection_aborted() || ($ok && $checked)) {
+                break;
+            }
+            if ($end === null && $ok) {
+                break; // reply without content
+            }
+            if ($pos - $from >= 1024 * 1024) {
+                $tries = 0;
+            }
+            if (++$tries > 5) {
+                break;
+            }
+            sleep($tries);
         }
-        /* debug */
-        // Must be fresh start
-        if (headers_sent()) {
-            die('Headers Sent');
-        }
 
-        // Required for some browsers
-        if (ini_get('zlib.output_compression')) {
-            ini_set('zlib.output_compression', 'Off');
-        }
-
-        header("Pragma: public"); // required
-        header("Expires: 0");
-        header("Cache-Control: must-revalidate, post-check=0, pre-check=0");
-        header("Cache-Control: private", false); // required for certain browsers
-        header("Content-Transfer-Encoding: binary");
-        header("Accept-Ranges: bytes");
-
-        if (stristr($header, "TTP/1.0 200 ") || stristr($header, "TTP/1.1 200 ")) {
-            if (!is_numeric($filesize)) {
-                $filesize = trim($this->cut_str($header, "Content-Length:", "\n"));
+        if ($end === null) {
+            if (curl_getinfo($ch, CURLINFO_HTTP_CODE) == 416) {
+                header("HTTP/1.1 416 Range Not Satisfiable");
+                if ($filesize > 0) {
+                    header("Content-Range: bytes */{$filesize}");
+                }
+                exit;
             }
-
-            if (stristr($header, "filename") && !$filename) {
-                $filename = trim($this->cut_str($header, "filename", "\n"));
-                $filename = preg_replace("/(\"\;\?\=|\"|=|\*|UTF-8|\')/U", "", $filename);
-                $filename = $this->download_prefix . $filename . $this->download_suffix;
-            }
-            if (is_numeric($filesize)) {
-                header("HTTP/1.1 200 OK");
-                header("Content-Type: application/force-download");
-                header("Content-Disposition: attachment; filename=\"" . str_replace(" ", "_", $filename) . "\"");
-                header("Content-Length: {$filesize}");
-            } else {
-                sleep(5);
-                header("HTTP/1.1 404 Not Found");
-                die("HTTP/1.1 404 Not Found");
-            }
-        } elseif (stristr($header, "TTP/1.1 206") || stristr($header, "TTP/1.0 206")) {
-            sleep(2);
-            header("HTTP/1.1 206 Partial Content");
-            header("Content-Type: application/force-download");
-            header("Content-Length: $new_length");
-            header("Content-Range: bytes $range/{$filesize}");
-        } else {
             sleep(10);
             header("HTTP/1.1 404 Not Found");
             die("HTTP/1.1 404 Not Found");
         }
-        $tmp = explode("\r\n\r\n", $header);
-        $max = count($tmp);
-        for ($i = 1; $i < $max; $i++) {
-            print $tmp[$i];
-            if ($i != $max - 1) {
-                echo "\r\n\r\n";
-            }
-        }
-        while (!feof($fp) && (connection_status() == 0)) {
-            $recv = @stream_get_line($fp, $this->unit);
-            @print $recv;
-            @flush();
-            @ob_flush();
-        }
-        fclose($fp);
         exit;
     }
 
@@ -1181,11 +1368,12 @@ class stream_get extends getinfo
         return trim($match[1]);
     }
 
-    public function curl($url, $cookies, $post, $header = 1, $json = 0, $ref = 0, $xml = 0, $h = NULL, $follow = 0)
+    public function curl($url, $cookies, $post, $header = 1, $json = 0, $ref = 0, $xml = 0, $h = null, $follow = 0)
     {
         $ch = @curl_init();
         curl_setopt($ch, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_1_1);
         curl_setopt($ch, CURLOPT_URL, $url);
+        $head = array();
         if ($json == 1) {
             $head[] = "Content-type: application/json";
             $head[] = "X-Requested-With: XMLHttpRequest";
@@ -1256,6 +1444,21 @@ class stream_get extends getinfo
         return $data;
     }
 
+    // rg.to/file/abc => rapidgator.net/file/abc, sub domain is kept
+    public function main_domain($url)
+    {
+        foreach ($this->list_host as $domain => $host) {
+            if ($host['alias']) {
+                $new = preg_replace('@^(https?://(?:[^/?#]*\.)?)' . preg_quote($domain, '@') . '(?=[:/?#]|$)@i', '${1}' . $host['site'], $url, 1, $count);
+                if ($count) {
+                    return $new;
+                }
+            }
+        }
+
+        return $url;
+    }
+
     public function get($url)
     {
         $this->reserved = array();
@@ -1286,6 +1489,7 @@ class stream_get extends getinfo
         }
 
         $this->url = $url;
+        $url = $this->main_domain($url);
         $link = '';
 
         if (!$link) {
@@ -1330,6 +1534,9 @@ class stream_get extends getinfo
             $size_name = Tools_get::size_name($link, $this->cookie);
             $filesize = $size_name[0];
             $filename = isset($this->reserved['filename']) ? $this->reserved['filename'] : $size_name[1];
+            if (isset($this->reserved['audio']) && $filesize > 0) {
+                $filesize += $this->reserved['audio']['size'];
+            }
         }
 
         $hosting = Tools_get::site_hash($this->url);
@@ -1381,6 +1588,9 @@ class stream_get extends getinfo
                 'cookies' => $this->cookie,
             ),
         );
+        if (isset($this->reserved['audio'])) {
+            $job['audio'] = $this->reserved['audio'];
+        }
         $this->jobs[$hash] = $job;
         $this->save_jobs();
         $tiam = time() . rand(0, 999);
@@ -1483,7 +1693,10 @@ class stream_get extends getinfo
             }
         }
 
-        $dlhtml = "<b><a title='click here to download' href='$lik' style='TEXT-DECORATION: none' target='$tiam'> <font color='#00CC00'>" . $filename . "</font> <font color='#FF66FF'>($msize)</font> " . ($this->directdl && !$this->acc[$site]['direct'] ? "<a href='{$link}'>Direct<a> " : "") . "</a>" . ($this->proxy != false ? "<font id='proxy'>({$this->proxy})</font>" : "") . "</b>" . (($this->proxy != false && $this->redirdl == true) ? "<br/><b><font color=\"green\">You must add proxy or you can not download this link</font></b>" : "");
+        $dlhtml = "<b><a title='click here to download' href='$lik' style='TEXT-DECORATION: none' target='$tiam'> <font color='#00CC00'>" . $filename . "</font> <font color='#FF66FF'>($msize)</font> " . ($this->directdl && !$this->acc[$site]['direct'] && !isset($this->reserved['audio']) ? "<a href='{$link}'>Direct<a> " : "") . "</a>" . ($this->proxy != false ? "<font id='proxy'>({$this->proxy})</font>" : "") . "</b>" . (($this->proxy != false && $this->redirdl == true) ? "<br/><b><font color=\"green\">You must add proxy or you can not download this link</font></b>" : "");
+        if (isset($this->reserved['notice'])) {
+            $dlhtml .= "<br/><font color='#ff9900'>&#9888; " . $this->reserved['notice'] . "</font>";
+        }
         return $dlhtml;
     }
 
@@ -1792,6 +2005,7 @@ class stream_get extends getinfo
 // #################################### End class stream_get ###################################
 // #################################### Begin class Tools_get ###################################
 
+#[AllowDynamicProperties]
 class Tools_get
 {
     public function useronline()
@@ -1833,7 +2047,7 @@ class Tools_get
     public function size_name($link, $cookie)
     {
         if (!$link || !stristr($link, 'http')) {
-            return;
+            return array(null, null);
         }
 
         $link = str_replace(" ", "%20", $link);
@@ -1842,7 +2056,7 @@ class Tools_get
         $schema = parse_url(trim($link));
         $host = $schema['host'];
         if (empty($schema['path'])) {
-            return;
+            return array(null, null);
         }
 
         $gach = explode("/", $link);
@@ -1867,7 +2081,7 @@ class Tools_get
             )
         ));
 
-        if ($this->proxy != 0) {
+        if ($this->proxy) { // "" != 0 is true since PHP 8
             if (strpos($this->proxy, "|")) {
                 list($ip, $user) = explode("|", $this->proxy);
                 $auth = base64_encode($user);
@@ -1893,7 +2107,7 @@ class Tools_get
         $data .= "Connection: Close\r\n\r\n";
 
         if (!$fp) {
-            return -1;
+            return array(null, null);
         }
 
         fputs($fp, $data);
@@ -2104,17 +2318,17 @@ class Tools_get
     {
         $content = "";
         $error = false;
-        $head1 = stream_get::curl($this->self . $this->fileinfo_dir . $this->fileaccount, "", "", 1, 0, 0, 0, NULL, 1);
+        $head1 = $this->curl($this->self . $this->fileinfo_dir . $this->fileaccount, "", "", 1, 0, 0, 0, NULL, 1);
         if (!stristr($head1, "403 Forbidden") && !stristr($head1, "404 Not Found")) {
             $error = true;
             $content .= sprintf($this->lang['datanotprotected'], "File <a target='_blank' href='" . $this->self . $this->fileinfo_dir . $this->fileaccount . "'>" . $this->fileinfo_dir . $this->fileaccount . "</a>");
         }
-        $head2 = stream_get::curl($this->self . $this->fileinfo_dir . $this->filecookie, "", "", 1, 0, 0, 0, NULL, 1);
+        $head2 = $this->curl($this->self . $this->fileinfo_dir . $this->filecookie, "", "", 1, 0, 0, 0, NULL, 1);
         if (!stristr($head2, "403 Forbidden") && !stristr($head2, "404 Not Found")) {
             $error = true;
             $content .= sprintf($this->lang['datanotprotected'], "File <a target='_blank' href='" . $this->self . $this->fileinfo_dir . $this->filecookie . "'>" . $this->fileinfo_dir . $this->filecookie . "</a>");
         }
-        $head3 = stream_get::curl($this->self . $this->fileinfo_dir . $this->fileconfig, "", "", 1, 0, 0, 0, NULL, 1);
+        $head3 = $this->curl($this->self . $this->fileinfo_dir . $this->fileconfig, "", "", 1, 0, 0, 0, NULL, 1);
         if (!stristr($head3, "403 Forbidden") && !stristr($head3, "404 Not Found")) {
             $error = true;
             $content .= sprintf($this->lang['datanotprotected'], "File <a target='_blank' href='" . $this->self . $this->fileinfo_dir . $this->fileconfig . "'>" . $this->fileinfo_dir . $this->fileconfig . "</a>");
@@ -2128,6 +2342,7 @@ class Tools_get
 
 // #################################### End class Tools_get #####################################
 // #################################### Begin class Download ####################################
+#[AllowDynamicProperties]
 class Download
 {
     public $last = false;

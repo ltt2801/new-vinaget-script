@@ -2,6 +2,13 @@
 
 class dl_4share_vn extends Download
 {
+    public static function domains()
+    {
+        return array(
+            'up.4share.vn',
+        );
+    }
+
     public function CheckAcc($cookie)
     {
         $data = $this->lib->curl('https://4share.vn/member', $cookie, '');
@@ -53,5 +60,5 @@ class dl_4share_vn extends Download
  * New Vinaget by LTT
  * Version: 3.3 LTS
  * 4share.vn Download Plugin
- * Date: 31.10.2017
+ * Date: 31.12.2026
  */

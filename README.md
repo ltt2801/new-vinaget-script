@@ -15,6 +15,51 @@ CHMOD file "data/log.txt" to 666.
 CHMOD file "data/datafile_descrypt.html" to 666.  
 Password default: admin  
 ######################################  
+
+## ffmpeg (optional, for YouTube HD)
+
+YouTube keeps HD video and sound in 2 separate files, ffmpeg merges them into one mp4. Without ffmpeg the script still works, but YouTube links only give 360p with sound or HD without sound, and a warning is shown under the link. Requires PHP 7.4+ with `proc_open` enabled.
+
+### Windows (WAMP, XAMPP)
+
+1. Download `ffmpeg-release-essentials.zip` from https://www.gyan.dev/ffmpeg/builds/
+2. Extract it to `C:\ffmpeg`, so that this file exists: `C:\ffmpeg\bin\ffmpeg.exe`
+3. Open Start, type `environment variables`, choose **Edit the system environment variables**, then **Environment Variables**
+4. In **System variables** (not User variables) select **Path**, **Edit**, **New**, enter `C:\ffmpeg\bin`, then press **OK** in all windows
+5. Restart Windows, because Apache running as a service may keep the old PATH
+
+### Linux
+
+Debian / Ubuntu:
+
+```
+sudo apt install ffmpeg
+```
+
+Then restart the web server or php-fpm.
+
+### Check
+
+Open a new terminal, it must print the version:
+
+```
+ffmpeg -version
+```
+
+### Config
+
+`config.php` uses ffmpeg from PATH by default:
+
+```php
+$ffmpeg = "ffmpeg";
+```
+
+If you can not change PATH, use the full path (it has to be set again after each update of the script):
+
+```php
+$ffmpeg = "C:/ffmpeg/bin/ffmpeg.exe"; // Windows
+$ffmpeg = "/usr/bin/ffmpeg";          // Linux
+```
   
 Home page: http://vinaget.us  
 Version: VinaGet 2.7.0 Final
