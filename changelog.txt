@@ -1,3 +1,5 @@
+v50:
+- Fix mega.nz (support PHP 7.2+, new link format, resume)
 v49:
 - Add new skin "Neo"
 - Add Update page in AdminCP

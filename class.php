@@ -561,7 +561,10 @@ class stream_get extends getinfo
         }
 
         $megafile = new MEGA(urldecode($job['url']));
-        $megafile->stream_download();
+        $info = $megafile->file_info();
+        $filename = $this->download_prefix . Tools_get::convert_name($job['filename']) . $this->download_suffix;
+        $range = isset($_SERVER['HTTP_RANGE']) ? substr($_SERVER['HTTP_RANGE'], 6) : '';
+        $this->download_stream($info['binary_url'], $info['size'], $filename, $range, '', 0, array($megafile, 'decrypt'));
     }
 
     public function has_ffmpeg()
@@ -798,7 +801,8 @@ class stream_get extends getinfo
     }
 
     // send the file while it is being received, reconnect with Range when the host drops the connection
-    private function download_stream($link, $filesize, $filename, $range, $referer, $proxy)
+    // $decode: function ($data, $pos) to decrypt the data, $pos is the position of $data in the file
+    private function download_stream($link, $filesize, $filename, $range, $referer, $proxy, $decode = null)
     {
         set_time_limit(0);
 
@@ -836,7 +840,7 @@ class stream_get extends getinfo
         });
 
         $checked = false;
-        curl_setopt($ch, CURLOPT_WRITEFUNCTION, function ($ch, $data) use (&$headers, &$checked, &$refused, &$pos, &$end, &$total, $filesize, $filename, $range) {
+        curl_setopt($ch, CURLOPT_WRITEFUNCTION, function ($ch, $data) use (&$headers, &$checked, &$refused, &$pos, &$end, &$total, $filesize, $filename, $range, $decode) {
             $length = strlen($data);
             if (!$checked) {
                 $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -871,7 +875,7 @@ class stream_get extends getinfo
             }
 
             $data = substr($data, 0, $end - $pos + 1);
-            echo $data;
+            echo $decode ? call_user_func($decode, $data, $pos) : $data;
             flush();
             $pos += strlen($data);
             return connection_aborted() ? 0 : $length;
@@ -2614,7 +2618,7 @@ class Download
 
 /**
  * Mega.co.nz downloader
- * Require mcrypt, curl
+ * Require openssl, curl
  * @license GNU GPLv3 http://opensource.org/licenses/gpl-3.0.html
  * @author ZonD80
  * Fix by rayyan2005
@@ -2636,7 +2640,10 @@ class MEGA
 
     private function mega_get_file_info($hash)
     {
-        preg_match('/\!(.*?)\!(.*)/', $hash, $matches);
+        // https://mega.nz/file/ID#KEY or https://mega.nz/#!ID!KEY
+        if (!preg_match('@(?:/file/|#!)([\w-]+)[#!]([\w-]{43})@', $hash, $matches)) {
+            die('<b><font color=red>Wrong mega link. Only links of a single file with its key are supported.</font></b>');
+        }
         $id = $matches[1];
         $key = $matches[2];
         $key = $this->base64_to_a32($key);
@@ -2654,10 +2661,15 @@ class MEGA
         $info = $this->mega_api_req(array(
             'a' => 'g',
             'g' => 1,
+            'ssl' => 2,
             'p' => $id,
         ));
-        if (!$info['g']) {
+        if (empty($info['g'])) {
             die('<b><font color=red>No such file on mega. Maybe it was deleted.</font></b>');
+        }
+        $attr = $this->mega_dec_attr($this->base64urldecode($info['at']), $k);
+        if (!$attr) {
+            die('<b><font color=red>Wrong key of mega link.</font></b>');
         }
 
         return array(
@@ -2667,7 +2679,7 @@ class MEGA
             'iv' => $iv,
             'meta_mac' => $meta_mac,
             'binary_url' => $info['g'],
-            'attr' => $this->mega_dec_attr($this->base64urldecode($info['at']), $k),
+            'attr' => $attr,
             'size' => $info['s'],
         );
     }
@@ -2739,8 +2751,7 @@ class MEGA
 
     public function aes_cbc_decrypt($data, $key)
     {
-        // return mcrypt_decrypt(MCRYPT_RIJNDAEL_128, $key, $data, MCRYPT_MODE_CBC, "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0");
-        return openssl_decrypt($data, 'AES-256-ECB', $key);
+        return openssl_decrypt($data, 'aes-128-cbc', $key, OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING, str_repeat("\0", 16));
     }
 
     public function a32_to_str($hex)
@@ -2750,138 +2761,22 @@ class MEGA
         ), $hex));
     }
 
-    /*
-     * Downloads file from megaupload
-     * @param string $as_attachment Download file as attachment, default true
-     * @param string $local_path Save file to specified by $local_path folder
-     * @return boolean True
+    /**
+     * Decrypts a part of the file (AES-128-CTR)
+     * @param string $data Encrypted data
+     * @param int $pos Position of $data in the file
+     * @return string Decrypted data
      */
 
-    public function download($as_attachment = true, $local_path = null)
+    public function decrypt($data, $pos)
     {
-        $ch = curl_init($this->f['binary_url']);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        $data_enc = curl_exec($ch);
-        curl_close($ch);
-        $data = $this->aes_ctr_decrypt($data_enc, $this->a32_to_str($this->f['k']), $this->a32_to_str($this->f['iv']));
-        if ($as_attachment) {
-            header("Content-Disposition: attachment;filename=\"{$this->f['attr']['n']}\"");
-            header('Content-Description: File Transfer');
-            header('Content-Type: application/octet-stream');
-            header("Content-Transfer-Encoding: binary");
-            header("Content-Length: " . $this->f['size']);
-            header('Pragma: no-cache');
-            header('Expires: 0');
-            print $data;
-            return true;
-        } else {
-            file_put_contents($local_path . DIRECTORY_SEPARATOR . $this->f['attr']['n'], $data);
-            return true;
-        }
-    }
+        // the counter goes up by 1 every 16 bytes
+        $block = (int) floor($pos / 16);
+        $skip = $pos % 16;
+        $iv = pack('N4', $this->f['iv'][0], $this->f['iv'][1], (int) floor($block / 4294967296), $block & 0xFFFFFFFF);
+        $data = openssl_decrypt(str_repeat("\0", $skip) . $data, 'aes-128-ctr', $this->a32_to_str($this->f['k']), OPENSSL_RAW_DATA, $iv);
 
-    public function aes_ctr_decrypt($data, $key, $iv)
-    {
-        return mcrypt_decrypt(MCRYPT_RIJNDAEL_128, $key, $data, 'ctr', $iv);
-    }
-
-    /*
-     * Downloads file from megaupload as a stream (useful if you want to implement megaupload proxy)
-     * @param string $as_attachment Download file as attachment, default true
-     * @param string $local_path Save file to specified by $local_path folder
-     * @return boolean True
-     */
-
-    public function stream_download($as_attachment = true, $local_path = null)
-    {
-        if ($as_attachment) {
-            header("Content-Disposition: attachment;filename=\"{$this->f['attr']['n']}\"");
-            header('Content-Description: File Transfer');
-            header('Content-Type: application/octet-stream');
-            header("Content-Transfer-Encoding: binary");
-            header("Content-Length: " . $this->f['size']);
-            header('Pragma: no-cache');
-            header('Expires: 0');
-        } else {
-            $destfile = fopen($local_path . DIRECTORY_SEPARATOR . $this->f['attr']['n'], 'wb');
-        }
-        $cipher = mcrypt_module_open(MCRYPT_RIJNDAEL_128, '', 'ctr', '');
-
-        mcrypt_generic_init($cipher, $this->a32_to_str($this->f['k']), $this->a32_to_str($this->f['iv']));
-
-        $chunks = $this->get_chunks($this->f['size']);
-
-        $protocol = parse_url($this->f['binary_url'], PHP_URL_SCHEME);
-
-        $opts = array(
-            $protocol => array(
-                'method' => 'GET',
-            ),
-        );
-
-        $context = stream_context_create($opts);
-        $stream = fopen($this->f['binary_url'], 'rb', false, $context);
-
-        $info = stream_get_meta_data($stream);
-        $end = !$info['eof'];
-        foreach ($chunks as $length) {
-
-            $bytes = strlen($buffer);
-            while ($bytes < $length && $end) {
-                $data = fread($stream, min(1024, $length - $bytes));
-                $buffer .= $data;
-
-                $bytes = strlen($buffer);
-                $info = stream_get_meta_data($stream);
-                $end = !$info['eof'] && $data;
-            }
-
-            $chunk = substr($buffer, 0, $length);
-            $buffer = $bytes > $length ? substr($buffer, $length) : '';
-
-            $chunk = mdecrypt_generic($cipher, $chunk);
-            if ($as_attachment) {
-                print $chunk;
-                ob_flush();
-            } else {
-                fwrite($destfile, $chunk);
-            }
-        }
-
-        // Terminate decryption handle and close module
-        mcrypt_generic_deinit($cipher);
-        mcrypt_module_close($cipher);
-        fclose($stream);
-        if (!$as_attachment) {
-            fclose($destfile);
-        }
-
-        return true;
-    }
-
-    public function get_chunks($size)
-    {
-        $chunks = array();
-        $p = $pp = 0;
-
-        for ($i = 1; $i <= 8 && $p < $size - $i * 0x20000; $i++) {
-            $chunks[$p] = $i * 0x20000;
-            $pp = $p;
-            $p += $chunks[$p];
-        }
-
-        while ($p < $size) {
-            $chunks[$p] = 0x100000;
-            $pp = $p;
-            $p += $chunks[$p];
-        }
-
-        $chunks[$pp] = ($size - $pp);
-        if (!$chunks[$pp]) {
-            unset($chunks[$pp]);
-        }
-
-        return $chunks;
+        return substr($data, $skip);
     }
 
     /**
